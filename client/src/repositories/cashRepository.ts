@@ -113,6 +113,26 @@ export class CashRepository {
   static async openCash(initialFloat: number = 300, operatorName: string = 'Hiago'): Promise<CashRegister> {
     try {
       const now = new Date();
+
+      // 0. Enforce single open register: fecha caixas anteriores que tenham ficado abertos
+      const { data: openRegisters } = await supabase
+        .from('cash_registers')
+        .select('id')
+        .eq('status', 'open');
+
+      if (openRegisters && openRegisters.length > 0) {
+        for (const reg of openRegisters) {
+          await supabase
+            .from('cash_registers')
+            .update({
+              status: 'closed',
+              closed_at: now.toISOString(),
+              closing_notes: 'Fechamento automático por abertura de novo turno',
+            })
+            .eq('id', reg.id);
+        }
+      }
+
       const { data, error } = await supabase
         .from('cash_registers')
         .insert([{

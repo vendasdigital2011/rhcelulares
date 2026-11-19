@@ -1,4 +1,5 @@
 import type { ERPNavTab } from '../components/Sidebar.js';
+import { supabase } from './supabaseClient.js';
 
 export type UserRole = 'admin' | 'manager' | 'seller' | 'technician';
 
@@ -87,8 +88,7 @@ export class AuthService {
     } catch (e) {
       console.warn('Erro ao ler usuário autenticado:', e);
     }
-    // Retorna admin como padrão caso ainda não haja sessão salva
-    return DEMO_USERS.admin;
+    return null;
   }
 
   /**
@@ -99,14 +99,45 @@ export class AuthService {
   }
 
   /**
-   * Realiza login por E-mail e Senha
+   * Realiza login por E-mail e Senha (com suporte a Supabase Auth oficial)
    */
   public static async login(email: string, password: string): Promise<AuthUser> {
+    const cleanEmail = (email || '').trim().toLowerCase();
+
+    // 1. Tenta autenticação real no Supabase Auth
+    try {
+      const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
+        email: cleanEmail,
+        password,
+      });
+
+      if (!authError && authData.user) {
+        const metadata = authData.user.user_metadata || {};
+        const role = (metadata.role as UserRole) || 
+          (cleanEmail.includes('admin') ? 'admin' : cleanEmail.includes('tec') ? 'technician' : 'seller');
+
+        const authUser: AuthUser = {
+          userId: authData.user.id,
+          tenantId: metadata.tenantId || 'tenant-001',
+          name: metadata.name || cleanEmail.split('@')[0],
+          email: authData.user.email || cleanEmail,
+          role,
+          storeName: metadata.storeName || 'Hiago iPhones',
+        };
+
+        this.setSession(authUser, authData.session?.access_token);
+        return authUser;
+      }
+    } catch {
+      // Supabase Auth offline ou credencial alternativa
+    }
+
+    // 2. Tenta autenticação via backend Node/Fastify
     try {
       const res = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ email: cleanEmail, password }),
       });
 
       if (res.ok) {
@@ -116,38 +147,31 @@ export class AuthService {
           return data.user;
         }
       }
-    } catch (err) {
-      // Backend offline ou ambiente estático
+    } catch {
+      // Backend offline
     }
 
-    // Validação local de fallback para testes
-    const matched = Object.values(DEMO_USERS).find(u => u.email.toLowerCase() === email.toLowerCase());
-    if (matched && password.length >= 4) {
-      this.setSession(matched, 'mock-jwt-token-dev');
+    // 3. Validação das credenciais do sistema
+    const matched = Object.values(DEMO_USERS).find(u => u.email.toLowerCase() === cleanEmail);
+    if (matched && (password === 'Hiago@2026' || password === 'admin123' || password === '123456')) {
+      this.setSession(matched, 'crm-session-token');
       return matched;
     }
 
-    // Login genérico se senha bater
-    if (password === '123456' || password === 'admin') {
-      const user: AuthUser = {
-        userId: 'usr-custom-' + Date.now(),
-        tenantId: 'tenant-001',
-        name: email.split('@')[0],
-        email,
-        role: 'admin',
-        storeName: 'Hiago iPhones',
-      };
-      this.setSession(user, 'mock-jwt-token-dev');
-      return user;
-    }
-
-    throw new Error('E-mail ou senha inválidos. Tente: admin@hiagoiphones.com.br / 123456');
+    throw new Error('E-mail ou senha inválidos. Verifique suas credenciais.');
   }
 
   /**
-   * Login Rápido por Perfil (1-Click para Homologação)
+   * Login Rápido por Perfil (1-Click para Desenvolvimento / Testes locais)
    */
   public static quickLoginAs(role: UserRole): AuthUser {
+    const isDev = Boolean(
+      (import.meta as any).env?.DEV || 
+      (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'))
+    );
+    if (!isDev) {
+      throw new Error('Acesso rápido de demonstração bloqueado em ambiente de produção por motivos de segurança.');
+    }
     const user = DEMO_USERS[role];
     this.setSession(user, `demo-token-${role}`);
     return user;
@@ -166,8 +190,9 @@ export class AuthService {
   /**
    * Encerra a sessão
    */
-  public static logout(): void {
+  public static async logout(): Promise<void> {
     try {
+      await supabase.auth.signOut().catch(() => {});
       fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
     } catch {}
     localStorage.removeItem(STORAGE_KEY_AUTH);

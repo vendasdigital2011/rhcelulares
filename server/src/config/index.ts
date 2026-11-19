@@ -24,7 +24,7 @@ const envSchema = z.object({
   GEMINI_API_KEY: z.string().optional(),
   GEMINI_MODEL: z.string().default('gemini-1.5-flash'),
   EVOLUTION_API_URL: z.string().default('https://evolutionapi.vps10855.panel.icontainer.net'),
-  EVOLUTION_API_KEY: z.string().default('FDB6C5615270-4894-9905-7471FF266CBE'),
+  EVOLUTION_API_KEY: z.string().default(''),
   EVOLUTION_INSTANCE_NAME: z.string().default('hiago'),
   EVOLUTION_STORE_PHONE: z.string().default('5577981447719'),
 });

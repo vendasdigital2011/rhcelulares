@@ -12,10 +12,103 @@ import { WarrantyRepository } from './warrantyRepository.js';
 
 export const INITIAL_SERVICE_ORDERS_RICH: ServiceOrder[] = [];
 
+function toDbStatus(status?: OSStatus): string {
+  switch (status) {
+    case 'aberta':
+    case 'received':
+      return 'received';
+    case 'aguardando_diagnostico':
+    case 'em_diagnostico':
+    case 'aguardando_orcamento':
+    case 'aguardando_aprovacao':
+    case 'aprovada':
+    case 'diagnosing':
+      return 'diagnosing';
+    case 'aguardando_pecas':
+    case 'em_reparo':
+    case 'waiting_parts':
+      return 'waiting_parts';
+    case 'em_testes':
+    case 'pronta':
+    case 'ready':
+      return 'ready';
+    case 'entregue':
+    case 'cancelada':
+    case 'reprovada':
+    case 'delivered':
+      return 'delivered';
+    default:
+      return 'received';
+  }
+}
+
+function fromDbStatus(dbStatus?: string, realStatus?: OSStatus): OSStatus {
+  if (realStatus) return realStatus;
+  switch (dbStatus) {
+    case 'received':
+      return 'aberta';
+    case 'diagnosing':
+      return 'em_diagnostico';
+    case 'waiting_parts':
+      return 'aguardando_pecas';
+    case 'ready':
+      return 'pronta';
+    case 'delivered':
+      return 'entregue';
+    default:
+      return 'aberta';
+  }
+}
+
+function packMetadata(os: Partial<ServiceOrder>): any {
+  return {
+    checklist: os.checklistItems || [],
+    realStatus: os.status || 'aberta',
+    accessoriesReceived: os.accessoriesReceived || null,
+    deviceType: os.deviceType || 'Smartphone',
+    brand: os.brand || 'Apple',
+    imei2: os.imei2?.replace(/\D/g, '') || null,
+    serialNumber: os.serialNumber || null,
+    deviceOwnerType: os.deviceOwnerType || 'customer',
+    stockDeviceId: os.stockDeviceId || null,
+    physicalCondition: os.physicalCondition || null,
+    quoteServices: os.quoteServices || [],
+    quoteParts: os.quoteParts || [],
+    subtotalServices: os.subtotalServices || 0,
+    subtotalParts: os.subtotalParts || 0,
+    discount: os.discount || 0,
+    clientApproval: os.clientApproval || { status: 'pending' },
+    partsConsumed: Boolean(os.partsConsumed),
+    finalTestsSummary: os.finalTestsSummary || null,
+    deliveryNotes: os.deliveryNotes || null,
+    deliveredTo: os.deliveredTo || null,
+    deliveredBy: os.deliveredBy || null,
+    paymentMethod: os.paymentMethod || null,
+    paymentStatus: os.paymentStatus || 'pending',
+    estimatedDeliveryDate: os.estimatedDeliveryDate || null,
+    readyDate: os.readyDate || null,
+    deliveredDate: os.deliveredDate || null,
+    warrantyDays: os.warrantyDays || 90,
+    warrantyId: os.warrantyId || null,
+    internalNotes: os.internalNotes || null,
+    statusHistory: os.statusHistory || [],
+  };
+}
+
 export class ServiceOrderRepository {
   private static localOrders: ServiceOrder[] = [...INITIAL_SERVICE_ORDERS_RICH];
 
   private static mapFromDb(row: any): ServiceOrder {
+    const meta = (row.entry_checklist && typeof row.entry_checklist === 'object' && !Array.isArray(row.entry_checklist))
+      ? row.entry_checklist
+      : null;
+
+    const checklistItems = meta?.checklist 
+      || (Array.isArray(row.entry_checklist) ? row.entry_checklist : undefined)
+      || (Array.isArray(row.checklist_items) ? row.checklist_items : undefined);
+
+    const realStatus: OSStatus | undefined = meta?.realStatus;
+
     return {
       id: row.id,
       osNumber: row.os_number,
@@ -23,47 +116,47 @@ export class ServiceOrderRepository {
       customerName: row.customer_name,
       customerPhone: row.customer_phone,
       customerCpf: row.customer_cpf || undefined,
-      deviceType: row.device_type || 'Smartphone',
-      brand: row.brand || 'Apple',
+      deviceType: row.device_type || meta?.deviceType || 'Smartphone',
+      brand: row.brand || meta?.brand || 'Apple',
       deviceModel: row.device_model,
       imei: row.imei || undefined,
-      imei2: row.imei2 || undefined,
-      serialNumber: row.serial_number || undefined,
+      imei2: row.imei2 || meta?.imei2 || undefined,
+      serialNumber: row.serial_number || meta?.serialNumber || undefined,
       color: row.color || undefined,
-      deviceOwnerType: row.device_owner_type || 'customer',
-      stockDeviceId: row.stock_device_id || undefined,
-      physicalCondition: row.physical_condition || undefined,
+      deviceOwnerType: row.device_owner_type || meta?.deviceOwnerType || 'customer',
+      stockDeviceId: row.stock_device_id || meta?.stockDeviceId || undefined,
+      physicalCondition: row.physical_condition || meta?.physicalCondition || undefined,
       reportedIssue: row.reported_issue || row.defect_reported || '',
-      accessoriesReceived: row.accessories_received || undefined,
+      accessoriesReceived: row.accessories_received || meta?.accessoriesReceived || undefined,
       checklistCount: row.checklist_count || 13,
-      checklistItems: Array.isArray(row.checklist_items) ? row.checklist_items : undefined,
+      checklistItems: Array.isArray(checklistItems) ? checklistItems : undefined,
       technician: row.technician_name || 'Técnico Responsável',
-      status: row.status || 'aberta',
-      statusHistory: Array.isArray(row.status_history) ? row.status_history : undefined,
+      status: fromDbStatus(row.status, realStatus),
+      statusHistory: Array.isArray(row.status_history) ? row.status_history : (meta?.statusHistory || undefined),
       technicalDiagnosis: row.technical_diagnosis || undefined,
       serviceExecuted: row.service_executed || undefined,
-      quoteServices: Array.isArray(row.quote_services) ? row.quote_services : undefined,
-      quoteParts: Array.isArray(row.quote_parts) ? row.quote_parts : undefined,
-      subtotalServices: Number(row.subtotal_services || 0),
-      subtotalParts: Number(row.subtotal_parts || 0),
-      discount: Number(row.discount || 0),
+      quoteServices: Array.isArray(row.quote_services) ? row.quote_services : (meta?.quoteServices || undefined),
+      quoteParts: Array.isArray(row.quote_parts) ? row.quote_parts : (meta?.quoteParts || undefined),
+      subtotalServices: Number(row.subtotal_services || meta?.subtotalServices || 0),
+      subtotalParts: Number(row.subtotal_parts || meta?.subtotalParts || 0),
+      discount: Number(row.discount || meta?.discount || 0),
       estimatedValue: Number(row.estimated_value || row.total_price || 0),
-      finalValue: row.final_value ? Number(row.final_value) : undefined,
-      clientApproval: row.client_approval || undefined,
-      partsConsumed: Boolean(row.parts_consumed),
-      finalTestsSummary: row.final_tests_summary || undefined,
-      deliveryNotes: row.delivery_notes || undefined,
-      deliveredTo: row.delivered_to || undefined,
-      deliveredBy: row.delivered_by || undefined,
-      paymentMethod: row.payment_method || undefined,
-      paymentStatus: row.payment_status || 'pending',
+      finalValue: row.final_value ? Number(row.final_value) : (meta?.finalValue ? Number(meta.finalValue) : undefined),
+      clientApproval: row.client_approval || meta?.clientApproval || undefined,
+      partsConsumed: Boolean(row.parts_consumed ?? meta?.partsConsumed),
+      finalTestsSummary: row.final_tests_summary || meta?.finalTestsSummary || undefined,
+      deliveryNotes: row.delivery_notes || meta?.deliveryNotes || undefined,
+      deliveredTo: row.delivered_to || meta?.deliveredTo || undefined,
+      deliveredBy: row.delivered_by || meta?.deliveredBy || undefined,
+      paymentMethod: row.payment_method || meta?.paymentMethod || undefined,
+      paymentStatus: row.payment_status || meta?.paymentStatus || 'pending',
       entryDate: row.entry_date || (row.created_at ? new Date(row.created_at).toLocaleDateString('pt-BR') : ''),
-      estimatedDeliveryDate: row.estimated_delivery_date || undefined,
-      readyDate: row.ready_date || undefined,
-      deliveredDate: row.delivered_date || undefined,
-      warrantyDays: Number(row.warranty_days || 90),
-      warrantyId: row.warranty_id || undefined,
-      internalNotes: row.internal_notes || undefined,
+      estimatedDeliveryDate: row.estimated_delivery_date || meta?.estimatedDeliveryDate || undefined,
+      readyDate: row.ready_date || meta?.readyDate || undefined,
+      deliveredDate: row.delivered_date || meta?.deliveredDate || undefined,
+      warrantyDays: Number(row.warranty_days || meta?.warrantyDays || 90),
+      warrantyId: row.warranty_id || meta?.warrantyId || undefined,
+      internalNotes: row.internal_notes || meta?.internalNotes || undefined,
       createdAt: row.created_at,
     };
   }
@@ -112,48 +205,32 @@ export class ServiceOrderRepository {
     };
 
     try {
-      const { error } = await supabase
-        .from('service_orders')
-        .insert([{
-          id: newOS.id,
-          os_number: newOS.osNumber,
-          customer_id: newOS.customerId || null,
-          customer_name: newOS.customerName,
-          customer_phone: newOS.customerPhone,
-          customer_cpf: newOS.customerCpf || null,
-          device_type: newOS.deviceType || 'Smartphone',
-          brand: newOS.brand || 'Apple',
-          device_model: newOS.deviceModel,
-          imei: newOS.imei?.replace(/\D/g, '') || null,
-          imei2: newOS.imei2?.replace(/\D/g, '') || null,
-          serial_number: newOS.serialNumber || null,
-          color: newOS.color || null,
-          device_owner_type: newOS.deviceOwnerType || 'customer',
-          stock_device_id: newOS.stockDeviceId || null,
-          physical_condition: newOS.physicalCondition || null,
-          reported_issue: newOS.reportedIssue,
-          accessories_received: newOS.accessoriesReceived || null,
-          checklist_count: newOS.checklistCount,
-          checklist_items: newOS.checklistItems || [],
-          technician_name: newOS.technician,
-          status: newOS.status,
-          status_history: newOS.statusHistory,
-          technical_diagnosis: newOS.technicalDiagnosis || null,
-          service_executed: newOS.serviceExecuted || null,
-          quote_services: newOS.quoteServices || [],
-          quote_parts: newOS.quoteParts || [],
-          subtotal_services: newOS.subtotalServices || 0,
-          subtotal_parts: newOS.subtotalParts || 0,
-          discount: newOS.discount || 0,
-          estimated_value: newOS.estimatedValue,
-          final_value: newOS.finalValue || null,
-          client_approval: newOS.clientApproval || { status: 'pending' },
-          parts_consumed: Boolean(newOS.partsConsumed),
-          entry_date: newOS.entryDate,
-          estimated_delivery_date: newOS.estimatedDeliveryDate || null,
-          warranty_days: newOS.warrantyDays || 90,
-          internal_notes: newOS.internalNotes || null,
-        }]);
+      const dbStatus = toDbStatus(newOS.status);
+      const meta = packMetadata(newOS);
+
+      const baseRow: any = {
+        id: newOS.id,
+        os_number: newOS.osNumber,
+        customer_id: newOS.customerId || null,
+        customer_name: newOS.customerName,
+        customer_phone: newOS.customerPhone || '00000000000',
+        device_model: newOS.deviceModel,
+        imei: newOS.imei?.replace(/\D/g, '') || null,
+        color: newOS.color || null,
+        technician_name: newOS.technician || 'André Técnico',
+        status: dbStatus,
+        checklist_count: newOS.checklistCount || 13,
+        entry_checklist: meta,
+        reported_issue: newOS.reportedIssue,
+        technical_diagnosis: newOS.technicalDiagnosis || null,
+        service_executed: newOS.serviceExecuted || null,
+        estimated_value: newOS.estimatedValue || 0,
+        final_value: newOS.finalValue || null,
+        entry_date: newOS.entryDate || new Date().toLocaleDateString('pt-BR'),
+        delivered_date: newOS.deliveredDate || null,
+      };
+
+      const { error } = await supabase.from('service_orders').insert([baseRow]);
 
       if (error) {
         console.warn('Falha ao salvar OS no Supabase:', error.message);
@@ -161,7 +238,8 @@ export class ServiceOrderRepository {
 
       this.localOrders.unshift(newOS);
       return { success: true, data: newOS };
-    } catch {
+    } catch (e: any) {
+      console.warn('Erro ao criar OS:', e);
       this.localOrders.unshift(newOS);
       return { success: true, data: newOS };
     }
@@ -267,26 +345,21 @@ export class ServiceOrderRepository {
 
     // Persistência no Supabase
     try {
+      const dbStatus = toDbStatus(newStatus);
+      const meta = packMetadata(os);
       const updates: any = {
-        status: newStatus,
-        status_history: updatedHistory,
-        parts_consumed: os.partsConsumed,
+        status: dbStatus,
+        entry_checklist: meta,
         updated_at: new Date().toISOString(),
       };
       if (os.technicalDiagnosis) updates.technical_diagnosis = os.technicalDiagnosis;
       if (os.serviceExecuted) updates.service_executed = os.serviceExecuted;
       if (os.deliveredDate) updates.delivered_date = os.deliveredDate;
-      if (os.warrantyId) updates.warranty_id = os.warrantyId;
       if (extraData?.finalValue !== undefined) updates.final_value = extraData.finalValue;
-      if (extraData?.deliveredTo !== undefined) updates.delivered_to = extraData.deliveredTo;
-      if (extraData?.deliveredBy !== undefined) updates.delivered_by = extraData.deliveredBy;
-      if (extraData?.paymentMethod !== undefined) updates.payment_method = extraData.paymentMethod;
-      if (extraData?.paymentStatus !== undefined) updates.payment_status = extraData.paymentStatus;
-      if (extraData?.clientApproval !== undefined) updates.client_approval = extraData.clientApproval;
 
       await supabase.from('service_orders').update(updates).eq('id', id);
-    } catch {
-      // Local fallback já atualizado
+    } catch (e: any) {
+      console.warn('Erro ao atualizar status da OS no Supabase:', e);
     }
 
     return { success: true };
@@ -327,20 +400,16 @@ export class ServiceOrderRepository {
     }
 
     try {
+      const meta = packMetadata(os);
       await supabase.from('service_orders').update({
-        quote_services: services,
-        quote_parts: parts,
-        subtotal_services: subtotalServices,
-        subtotal_parts: subtotalParts,
-        discount,
+        entry_checklist: meta,
         estimated_value: totalAmount,
         final_value: totalAmount,
-        client_approval: os.clientApproval,
-        status: os.status,
+        status: toDbStatus(os.status),
         updated_at: new Date().toISOString(),
       }).eq('id', id);
-    } catch {
-      // Local já atualizado
+    } catch (e: any) {
+      console.warn('Erro ao atualizar orçamento da OS no Supabase:', e);
     }
 
     return true;

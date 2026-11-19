@@ -104,17 +104,35 @@ export class CustomerRepository {
     phone: string,
     amount: number,
     deviceModel?: string,
-    imei?: string
+    imei?: string,
+    customerId?: string
   ): Promise<Customer | null> {
     try {
-      const cleanPhone = phone.replace(/\D/g, '');
-      const { data: existingList } = await supabase
-        .from('customers')
-        .select('*')
-        .or(`phone.ilike.%${cleanPhone}%,name.ilike.%${name}%`)
-        .limit(1);
+      const cleanPhone = (phone || '').replace(/\D/g, '');
+      const trimmedName = (name || '').trim();
+      const isAnonymous = !trimmedName || trimmedName.toLowerCase() === 'consumidor final';
 
-      const existing = existingList && existingList.length > 0 ? existingList[0] : null;
+      // Se for Consumidor Final anônimo sem telefone, não vincula a clientes reais nem altera LTV
+      if (isAnonymous && cleanPhone.length < 8 && !customerId) {
+        return null;
+      }
+
+      let existing: any = null;
+
+      if (customerId) {
+        const { data } = await supabase.from('customers').select('*').eq('id', customerId).maybeSingle();
+        existing = data;
+      }
+
+      if (!existing && cleanPhone.length >= 8) {
+        const { data } = await supabase.from('customers').select('*').ilike('phone', `%${cleanPhone}%`).limit(1);
+        if (data && data.length > 0) existing = data[0];
+      }
+
+      if (!existing && !isAnonymous && trimmedName.length >= 3) {
+        const { data } = await supabase.from('customers').select('*').ilike('name', trimmedName).limit(1);
+        if (data && data.length > 0) existing = data[0];
+      }
 
       const newDeviceEntry: CustomerDevice = {
         model: deviceModel || 'iPhone',
@@ -140,10 +158,10 @@ export class CustomerRepository {
           totalSpent: newTotalSpent,
           lastPurchaseDate: new Date().toLocaleDateString('pt-BR'),
         };
-      } else {
+      } else if (!isAnonymous) {
         const newCust: Customer = {
           id: `cust-${Date.now()}`,
-          name: name || 'Consumidor Final',
+          name: trimmedName,
           phone,
           purchasedDevices: [newDeviceEntry],
           totalSpent: amount,
@@ -152,6 +170,7 @@ export class CustomerRepository {
         const created = await this.create(newCust);
         return created.success && created.data ? created.data : null;
       }
+      return null;
     } catch {
       return null;
     }
@@ -160,17 +179,34 @@ export class CustomerRepository {
   /**
    * Reverte o valor da compra quando a venda for cancelada/estornada
    */
-  static async revertPurchase(name: string, phone: string, amount: number): Promise<void> {
+  static async revertPurchase(name: string, phone: string, amount: number, customerId?: string): Promise<void> {
     try {
-      const cleanPhone = phone.replace(/\D/g, '');
-      const { data: existingList } = await supabase
-        .from('customers')
-        .select('*')
-        .or(`phone.ilike.%${cleanPhone}%,name.ilike.%${name}%`)
-        .limit(1);
+      const cleanPhone = (phone || '').replace(/\D/g, '');
+      const trimmedName = (name || '').trim();
+      const isAnonymous = !trimmedName || trimmedName.toLowerCase() === 'consumidor final';
 
-      if (existingList && existingList.length > 0) {
-        const existing = existingList[0];
+      if (isAnonymous && cleanPhone.length < 8 && !customerId) {
+        return;
+      }
+
+      let existing: any = null;
+
+      if (customerId) {
+        const { data } = await supabase.from('customers').select('*').eq('id', customerId).maybeSingle();
+        existing = data;
+      }
+
+      if (!existing && cleanPhone.length >= 8) {
+        const { data } = await supabase.from('customers').select('*').ilike('phone', `%${cleanPhone}%`).limit(1);
+        if (data && data.length > 0) existing = data[0];
+      }
+
+      if (!existing && !isAnonymous && trimmedName.length >= 3) {
+        const { data } = await supabase.from('customers').select('*').ilike('name', trimmedName).limit(1);
+        if (data && data.length > 0) existing = data[0];
+      }
+
+      if (existing) {
         const newTotalSpent = Math.max(0, Number(existing.total_spent || 0) - amount);
         await supabase
           .from('customers')

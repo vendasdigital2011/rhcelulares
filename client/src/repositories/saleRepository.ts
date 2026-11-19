@@ -60,11 +60,34 @@ export class SaleRepository {
 
   static async create(sale: Sale): Promise<{ success: boolean; data?: Sale; error?: string }> {
     try {
+      // 0. Validação atômica de disponibilidade dos aparelhos (BUG-01: Evita venda dupla)
+      const deviceItems = sale.items?.filter(item => item.type === 'device' && item.imei) || [];
+      for (const item of deviceItems) {
+        const cleanImei = item.imei!.replace(/\D/g, '');
+        const { data: devData, error: devErr } = await supabase
+          .from('devices')
+          .select('id, model, status')
+          .eq('imei', cleanImei)
+          .maybeSingle();
+
+        if (devErr) {
+          return { success: false, error: `Falha ao validar aparelho ${item.name}: ${devErr.message}` };
+        }
+
+        if (devData && devData.status === 'sold') {
+          return {
+            success: false,
+            error: `O aparelho ${devData.model || item.name} (IMEI ${cleanImei}) já foi vendido. Atualize a página do PDV.`
+          };
+        }
+      }
+
       const isUUID = (str?: string) => Boolean(str && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(str));
       const validSaleId = isUUID(sale.id) ? sale.id : (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : undefined);
 
       const salePayload: any = {
         sale_number: sale.saleNumber,
+        customer_id: sale.customerId || null,
         customer_name: sale.customerName,
         customer_phone: sale.customerPhone || null,
         seller_name: sale.sellerName,
@@ -110,11 +133,25 @@ export class SaleRepository {
         const { error: itemsError } = await supabase.from('sale_items').insert(itemsPayload);
         if (itemsError) throw new Error(itemsError.message);
 
-        // 3. Atualiza status dos aparelhos para 'sold'
+        // 3. Atualiza status dos aparelhos para 'sold' com garantia contra concorrência
         for (const item of sale.items) {
           if (item.type === 'device' && item.imei) {
-            const updated = await DeviceRepository.updateStatus(item.imei, 'sold');
-            if (!updated) throw new Error(`Não foi possível baixar o aparelho ${item.imei} do estoque.`);
+            const cleanImei = item.imei.replace(/\D/g, '');
+            const { data: updatedDev, error: updDevErr } = await supabase
+              .from('devices')
+              .update({ status: 'sold', updated_at: new Date().toISOString() })
+              .eq('imei', cleanImei)
+              .neq('status', 'sold')
+              .select('id');
+
+            if (updDevErr || !updatedDev || updatedDev.length === 0) {
+              await supabase.from('sale_items').delete().eq('sale_id', persistedSaleId);
+              await supabase.from('sales').delete().eq('id', persistedSaleId);
+              return {
+                success: false,
+                error: `Conflito de concorrência: o aparelho ${item.name} acabou de ser vendido por outro terminal.`
+              };
+            }
           }
         }
       }
@@ -148,6 +185,7 @@ export class SaleRepository {
           .from('cash_registers')
           .select('id')
           .eq('status', 'open')
+          .order('created_at', { ascending: false })
           .limit(1)
           .maybeSingle();
 
@@ -167,14 +205,14 @@ export class SaleRepository {
 
       // 6. Atualiza histórico e LTV do Cliente
       const deviceItem = sale.items.find(i => i.type === 'device');
-      const updatedCustomer = await CustomerRepository.recordPurchase(
+      await CustomerRepository.recordPurchase(
         sale.customerName,
         sale.customerPhone || '',
         sale.total,
         deviceItem?.name,
-        deviceItem?.imei
+        deviceItem?.imei,
+        sale.customerId
       );
-      if (!updatedCustomer) throw new Error('Não foi possível atualizar o histórico do cliente.');
 
       // 7. Gera automaticamente réguas e tarefas de Pós-Venda
       const persistedSale: Sale = { ...sale, id: persistedSaleId, status: 'completed' };

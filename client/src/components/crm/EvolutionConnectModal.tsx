@@ -12,9 +12,9 @@ interface EvolutionConnectModalProps {
   onClose: () => void;
 }
 
-const EVOLUTION_URL = 'https://evolutionapi.vps10855.panel.icontainer.net';
-const EVOLUTION_API_KEY = 'FDB6C5615270-4894-9905-7471FF266CBE';
-const EVOLUTION_INSTANCE = 'hiago';
+const EVOLUTION_URL = (import.meta as any).env?.VITE_EVOLUTION_URL || 'https://evolutionapi.vps10855.panel.icontainer.net';
+const EVOLUTION_API_KEY = (import.meta as any).env?.VITE_EVOLUTION_API_KEY || '';
+const EVOLUTION_INSTANCE = (import.meta as any).env?.VITE_EVOLUTION_INSTANCE || 'hiago';
 
 export const EvolutionConnectModal: React.FC<EvolutionConnectModalProps> = ({ isOpen, onClose }) => {
   const [loading, setLoading] = useState(false);
@@ -35,15 +35,17 @@ export const EvolutionConnectModal: React.FC<EvolutionConnectModalProps> = ({ is
         }
       }
 
-      // Fallback direto à Evolution API
-      const directRes = await fetch(`${EVOLUTION_URL}/instance/connectionState/${EVOLUTION_INSTANCE}`, {
-        headers: { apikey: EVOLUTION_API_KEY }
-      });
-      if (directRes.ok) {
-        const directJson = await directRes.json();
-        const curState = directJson?.instance?.state || 'close';
-        setState(curState);
-        return curState;
+      // Fallback direto à Evolution API somente se chave de ambiente estiver configurada
+      if (EVOLUTION_API_KEY) {
+        const directRes = await fetch(`${EVOLUTION_URL}/instance/connectionState/${EVOLUTION_INSTANCE}`, {
+          headers: { apikey: EVOLUTION_API_KEY }
+        });
+        if (directRes.ok) {
+          const directJson = await directRes.json();
+          const curState = directJson?.instance?.state || 'close';
+          setState(curState);
+          return curState;
+        }
       }
     } catch {
       // Ignora erro transitório
@@ -67,17 +69,19 @@ export const EvolutionConnectModal: React.FC<EvolutionConnectModalProps> = ({ is
         }
       }
 
-      // Fallback direto
-      const directRes = await fetch(`${EVOLUTION_URL}/instance/connect/${EVOLUTION_INSTANCE}`, {
-        headers: { apikey: EVOLUTION_API_KEY }
-      });
-      if (directRes.ok) {
-        const directJson = await directRes.json();
-        if (directJson.base64) {
-          setQrBase64(directJson.base64);
-          setPairingCode(directJson.pairingCode || null);
-          setLoading(false);
-          return;
+      // Fallback direto se chave configurada
+      if (EVOLUTION_API_KEY) {
+        const directRes = await fetch(`${EVOLUTION_URL}/instance/connect/${EVOLUTION_INSTANCE}`, {
+          headers: { apikey: EVOLUTION_API_KEY }
+        });
+        if (directRes.ok) {
+          const directJson = await directRes.json();
+          if (directJson.base64) {
+            setQrBase64(directJson.base64);
+            setPairingCode(directJson.pairingCode || null);
+            setLoading(false);
+            return;
+          }
         }
       }
 

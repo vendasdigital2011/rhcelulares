@@ -50,25 +50,37 @@ export const CashControlView = ({
   const [movementReason, setMovementReason] = useState<string>('');
   const [isSubmittingMovement, setIsSubmittingMovement] = useState(false);
 
-  // Cálculos dinâmicos pelas vendas ativas (não canceladas)
-  const activeSales = sales.filter(s => (s.status || 'completed') !== 'cancelled');
+  // Cálculos dinâmicos pelas vendas ativas (não canceladas) filtradas pela data selecionada
+  const activeSales = sales.filter(s => {
+    if ((s.status || 'completed') === 'cancelled') return false;
+    if (selectedDate && s.date && s.date.trim() !== '') {
+      return s.date.trim() === selectedDate.trim();
+    }
+    return true;
+  });
   const totalSalesAmount = activeSales.reduce((acc, curr) => acc + curr.total, 0);
   const totalTradeInAmount = activeSales.reduce((acc, curr) => acc + (curr.tradeIn?.evaluatedValue || 0), 0);
   
   const creditCardAmount = activeSales
-    .filter(s => s.paymentMethod.includes('Cartão de Crédito'))
+    .filter(s => {
+      const pm = (s.paymentMethod || '').toLowerCase();
+      return pm.includes('crédito') || pm.includes('credito');
+    })
     .reduce((acc, curr) => acc + curr.total, 0);
 
   const pixAmount = activeSales
-    .filter(s => s.paymentMethod === 'Pix')
+    .filter(s => (s.paymentMethod || '').toLowerCase().includes('pix'))
     .reduce((acc, curr) => acc + curr.total, 0);
 
   const cashAmount = activeSales
-    .filter(s => s.paymentMethod.includes('Dinheiro'))
+    .filter(s => (s.paymentMethod || '').toLowerCase().includes('dinheiro'))
     .reduce((acc, curr) => acc + curr.total, 0);
 
   const debitAmount = activeSales
-    .filter(s => s.paymentMethod.includes('Débito'))
+    .filter(s => {
+      const pm = (s.paymentMethod || '').toLowerCase();
+      return pm.includes('débito') || pm.includes('debito');
+    })
     .reduce((acc, curr) => acc + curr.total, 0);
 
   // Transações da gaveta

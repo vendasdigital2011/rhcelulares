@@ -24,6 +24,10 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
   const [selectedTenantId, setSelectedTenantId] = useState<string>('tenant-001');
 
   const tenants = AuthService.getTenants();
+  const isDev = Boolean(
+    (import.meta as any).env?.DEV || 
+    (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'))
+  );
 
   const handleFormLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -238,116 +242,120 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
             </button>
           </form>
 
-          {/* DIVISOR */}
-          <div style={{ position: 'relative', margin: '22px 0 16px', textAlign: 'center' }}>
-            <div style={{ position: 'absolute', inset: '50% 0 0', borderTop: '1px solid #E2E8F0' }} />
-            <span style={{ position: 'relative', backgroundColor: '#FFFFFF', padding: '0 10px', fontSize: '0.6875rem', color: '#94A3B8', fontWeight: 700, textTransform: 'uppercase' }}>
-              Ou acesse por Perfil RBAC (Demonstração)
-            </span>
-          </div>
-
-          {/* BOTÕES DE ACESSO RÁPIDO 1-CLIQUE */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-            <button
-              type="button"
-              onClick={() => handleQuickLogin('admin')}
-              style={{
-                backgroundColor: '#EFF6FF',
-                border: '1px solid #BFDBFE',
-                color: '#1E40AF',
-                borderRadius: 8,
-                padding: '8px 10px',
-                fontSize: '0.75rem',
-                fontWeight: 700,
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 6,
-                textAlign: 'left',
-              }}
-            >
-              <ShieldCheck size={16} color="#2563EB" />
-              <div>
-                <div>👑 Dono</div>
-                <div style={{ fontSize: '0.625rem', fontWeight: 500, color: '#3B82F6' }}>Acesso Total</div>
+          {/* DIVISOR E ACESSO RÁPIDO (EXCLUSIVO PARA AMBIENTE DE DESENVOLVIMENTO) */}
+          {isDev && (
+            <>
+              <div style={{ position: 'relative', margin: '22px 0 16px', textAlign: 'center' }}>
+                <div style={{ position: 'absolute', inset: '50% 0 0', borderTop: '1px solid #E2E8F0' }} />
+                <span style={{ position: 'relative', backgroundColor: '#FFFFFF', padding: '0 10px', fontSize: '0.6875rem', color: '#94A3B8', fontWeight: 700, textTransform: 'uppercase' }}>
+                  Ou acesse por Perfil RBAC (Ambiente Dev)
+                </span>
               </div>
-            </button>
 
-            <button
-              type="button"
-              onClick={() => handleQuickLogin('manager')}
-              style={{
-                backgroundColor: '#FEF3C7',
-                border: '1px solid #FDE68A',
-                color: '#92400E',
-                borderRadius: 8,
-                padding: '8px 10px',
-                fontSize: '0.75rem',
-                fontWeight: 700,
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 6,
-                textAlign: 'left',
-              }}
-            >
-              <Users size={16} color="#D97706" />
-              <div>
-                <div>💼 Gerente</div>
-                <div style={{ fontSize: '0.625rem', fontWeight: 500, color: '#B45309' }}>Vendas & Equipe</div>
-              </div>
-            </button>
+              {/* BOTÕES DE ACESSO RÁPIDO 1-CLIQUE */}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                <button
+                  type="button"
+                  onClick={() => handleQuickLogin('admin')}
+                  style={{
+                    backgroundColor: '#EFF6FF',
+                    border: '1px solid #BFDBFE',
+                    color: '#1E40AF',
+                    borderRadius: 8,
+                    padding: '8px 10px',
+                    fontSize: '0.75rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    textAlign: 'left',
+                  }}
+                >
+                  <ShieldCheck size={16} color="#2563EB" />
+                  <div>
+                    <div>👑 Dono</div>
+                    <div style={{ fontSize: '0.625rem', fontWeight: 500, color: '#3B82F6' }}>Acesso Total</div>
+                  </div>
+                </button>
 
-            <button
-              type="button"
-              onClick={() => handleQuickLogin('seller')}
-              style={{
-                backgroundColor: '#DCFCE7',
-                border: '1px solid #BBF7D0',
-                color: '#166534',
-                borderRadius: 8,
-                padding: '8px 10px',
-                fontSize: '0.75rem',
-                fontWeight: 700,
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 6,
-                textAlign: 'left',
-              }}
-            >
-              <ShoppingBag size={16} color="#16A34A" />
-              <div>
-                <div>📱 Vendedor</div>
-                <div style={{ fontSize: '0.625rem', fontWeight: 500, color: '#15803D' }}>PDV & WhatsApp</div>
-              </div>
-            </button>
+                <button
+                  type="button"
+                  onClick={() => handleQuickLogin('manager')}
+                  style={{
+                    backgroundColor: '#FEF3C7',
+                    border: '1px solid #FDE68A',
+                    color: '#92400E',
+                    borderRadius: 8,
+                    padding: '8px 10px',
+                    fontSize: '0.75rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    textAlign: 'left',
+                  }}
+                >
+                  <Users size={16} color="#D97706" />
+                  <div>
+                    <div>💼 Gerente</div>
+                    <div style={{ fontSize: '0.625rem', fontWeight: 500, color: '#B45309' }}>Vendas & Equipe</div>
+                  </div>
+                </button>
 
-            <button
-              type="button"
-              onClick={() => handleQuickLogin('technician')}
-              style={{
-                backgroundColor: '#F1F5F9',
-                border: '1px solid #E2E8F0',
-                color: '#334155',
-                borderRadius: 8,
-                padding: '8px 10px',
-                fontSize: '0.75rem',
-                fontWeight: 700,
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 6,
-                textAlign: 'left',
-              }}
-            >
-              <Wrench size={16} color="#475569" />
-              <div>
-                <div>🔧 Técnico</div>
-                <div style={{ fontSize: '0.625rem', fontWeight: 500, color: '#64748B' }}>Ordens de Serviço</div>
+                <button
+                  type="button"
+                  onClick={() => handleQuickLogin('seller')}
+                  style={{
+                    backgroundColor: '#DCFCE7',
+                    border: '1px solid #BBF7D0',
+                    color: '#166534',
+                    borderRadius: 8,
+                    padding: '8px 10px',
+                    fontSize: '0.75rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    textAlign: 'left',
+                  }}
+                >
+                  <ShoppingBag size={16} color="#16A34A" />
+                  <div>
+                    <div>📱 Vendedor</div>
+                    <div style={{ fontSize: '0.625rem', fontWeight: 500, color: '#15803D' }}>PDV & WhatsApp</div>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleQuickLogin('technician')}
+                  style={{
+                    backgroundColor: '#F1F5F9',
+                    border: '1px solid #E2E8F0',
+                    color: '#334155',
+                    borderRadius: 8,
+                    padding: '8px 10px',
+                    fontSize: '0.75rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    textAlign: 'left',
+                  }}
+                >
+                  <Wrench size={16} color="#475569" />
+                  <div>
+                    <div>🔧 Técnico</div>
+                    <div style={{ fontSize: '0.625rem', fontWeight: 500, color: '#64748B' }}>Ordens de Serviço</div>
+                  </div>
+                </button>
               </div>
-            </button>
-          </div>
+            </>
+          )}
         </div>
 
         {/* RODAPÉ */}
