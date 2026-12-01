@@ -28,7 +28,7 @@ const STORAGE_KEY_USER_PROFILE = 'hiago_auth_user';
 
 // Hashes SHA-256 (salted) das credenciais padrão para não expor senha em texto claro no bundle
 const DEFAULT_CREDENTIAL_HASHES: Record<string, string> = {
-  'hiago@loja.com': 'd2cfcc41b5ed1b59711c3fd485fbc0bfe0c9e16d808146333f8aab83740c2a49',
+  'hiago@loja.com': '2e1070e145f71853c687b2565b9659b55412fc929b2ddfb384a3c2d96f59842a',
 };
 
 function sha256Fallback(message: string): string {

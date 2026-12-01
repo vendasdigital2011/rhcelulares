@@ -58,7 +58,7 @@ export class AuthService {
 
     // Modo local para desenvolvimento / fallback sem Postgres ativo
     if (
-      (input.email === 'hiago@loja.com' && input.password === 'macedo06') ||
+      (input.email === 'hiago@loja.com' && input.password === 'macedo0608') ||
       (process.env.NODE_ENV === 'test' && input.email === 'admin@hiagoiphones.com.br' && input.password === '123456')
     ) {
       return {
