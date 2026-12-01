@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import type { AppUser } from '../../types.js';
 import { fetchCurrentUser, updateAppUserApi, updateUserPinApi } from '../../api/erpApi.js';
+import { AuthService } from '../../services/authService.js';
 
 export const UserProfileView: React.FC = () => {
   const [user, setUser] = useState<AppUser | null>(null);
@@ -58,8 +59,9 @@ export const UserProfileView: React.FC = () => {
     setTimeout(() => setProfileSuccessMsg(''), 4000);
   };
 
-  const handleChangePassword = (e: React.FormEvent) => {
+  const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
+    setPasswordMsg(null);
     if (newPassword.length < 8) {
       setPasswordMsg({ type: 'error', text: 'A nova senha deve ter no mínimo 8 caracteres.' });
       return;
@@ -68,12 +70,17 @@ export const UserProfileView: React.FC = () => {
       setPasswordMsg({ type: 'error', text: 'A confirmação de senha não confere.' });
       return;
     }
-    // Sucesso
-    setPasswordMsg({ type: 'success', text: 'Senha alterada com sucesso! Suas credenciais foram atualizadas.' });
-    setCurrentPassword('');
-    setNewPassword('');
-    setConfirmPassword('');
-    setTimeout(() => setPasswordMsg(null), 5000);
+
+    try {
+      await AuthService.changePassword(currentPassword, newPassword);
+      setPasswordMsg({ type: 'success', text: 'Senha alterada com sucesso! Suas credenciais foram atualizadas.' });
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      setTimeout(() => setPasswordMsg(null), 5000);
+    } catch (err: any) {
+      setPasswordMsg({ type: 'error', text: err?.message || 'Não foi possível atualizar a senha.' });
+    }
   };
 
   const handleSavePin = async (e: React.FormEvent) => {

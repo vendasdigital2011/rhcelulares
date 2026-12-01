@@ -56,19 +56,22 @@ export class AuthService {
       };
     }
 
-    // Modo local para desenvolvimento se banco ainda não estiver populado
-    if (input.email === 'admin@hiagoiphones.com.br' && input.password === '123456') {
+    // Modo local para desenvolvimento / fallback sem Postgres ativo
+    if (
+      (input.email === 'hiago@loja.com' && input.password === 'macedo06') ||
+      (process.env.NODE_ENV === 'test' && input.email === 'admin@hiagoiphones.com.br' && input.password === '123456')
+    ) {
       return {
         userId: DEMO_USER_ID,
         tenantId: DEMO_TENANT_ID,
-        name: 'Hiago (Proprietário)',
-        email: 'admin@hiagoiphones.com.br',
+        name: 'Hiago (Responsável)',
+        email: input.email,
         role: 'admin',
         storeName: 'Hiago iPhones',
       };
     }
 
-    throw new Error('Credenciais inválidas. Para teste local use: admin@hiagoiphones.com.br / 123456');
+    throw new Error('Credenciais inválidas.');
   }
 
   async registerTenant(input: RegisterTenantInput): Promise<AuthUserPayload> {

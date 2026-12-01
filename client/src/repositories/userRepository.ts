@@ -173,9 +173,35 @@ export class UserRepository {
 
   static async getCurrentUser(): Promise<AppUser> {
     const saved = localStorage.getItem(STORAGE_KEY_AUTH_USER);
-    if (saved) return JSON.parse(saved);
+    const crmAuthRaw = localStorage.getItem('hiago_crm_auth_user');
+    const crmAuth = crmAuthRaw ? (() => { try { return JSON.parse(crmAuthRaw); } catch { return null; } })() : null;
+
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      if (!crmAuth?.email || parsed.email?.toLowerCase() === crmAuth.email.toLowerCase()) {
+        return parsed;
+      }
+    }
+
     const users = await this.getUsers();
-    const current = users[0] || INITIAL_USERS[0];
+    const matched = crmAuth?.email
+      ? users.find(u => u.email?.toLowerCase() === crmAuth.email.toLowerCase())
+      : undefined;
+
+    const current = matched || (crmAuth ? {
+      id: crmAuth.userId || 'usr-admin-01',
+      name: crmAuth.name || 'Hiago (Responsável)',
+      email: crmAuth.email,
+      role: 'dono' as const,
+      hasPin: true,
+      pinCodeHash: '1234',
+      active: true,
+      emailConfirmed: true,
+      authMethod: 'local' as const,
+      permissions: INITIAL_USERS[0].permissions,
+      createdAt: new Date().toISOString(),
+    } : (users[0] || INITIAL_USERS[0]));
+
     localStorage.setItem(STORAGE_KEY_AUTH_USER, JSON.stringify(current));
     return current;
   }

@@ -176,7 +176,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
               </label>
               <input
                 type="email"
-                placeholder="Ex: admin@hiagoiphones.com.br"
+                placeholder="Ex: hiago@loja.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 style={{
